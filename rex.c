@@ -107,7 +107,11 @@ int getWinSize(int *cols, int *rows) {
 void rexDrawRows(){
     int y;
     for (y = 0; y < R.screen_rows; y++) {
-        write(STDOUT_FILENO, "~\r\n", 3);
+        write(STDOUT_FILENO, "~", 1);
+
+        if (y < R.screen_rows - 1) {
+            write(STDOUT_FILENO, "\r\n", 2);
+        }
     }
 }
 
