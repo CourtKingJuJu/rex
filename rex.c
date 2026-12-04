@@ -132,8 +132,16 @@ void abFree(struct abuf *ab) {
 void rexDrawRows(struct abuf *ab){
     int y;
     for (y = 0; y < R.screen_rows; y++) {
-        abAppend(ab, "~", 1);
-        
+        if (y == R.screen_rows / 3) {
+            char welcome[80];
+            int welcome_len = snprintf(welcome, sizeof(welcome), "Rex Editor -- Version %s", REX_VERSION);
+
+            if (welcome_len > R.screen_cols) welcome_len = R.screen_cols;
+            abAppend(ab, welcome, welcome_len);
+        } else {
+            abAppend(ab, "~", 1);
+        }
+
         abAppend(ab, "\x1b[K", 3);
         if (y < R.screen_rows - 1) {
            abAppend(ab, "\r\n", 2);
