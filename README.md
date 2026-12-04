@@ -24,3 +24,4 @@ To have the terminal taken over like when you do vim my_file. you need to build 
 - Escape character sequence J (\x1b bracket) erases part of the display. the amount of the display is decided by the number provided. For example 2J clears the entire visible screen and thus this sequence requires 4 bytes.
 - Escape character sequence l stands for reset mode it lets us turn off various terminal features ?25 supports hiding the cursor
 - Escape character sequence h stands for set mode it lets us turn on various terminal features ?25 supports showing the cursor
+- Analog to the J escape character K lets us do the same thing at the row level. we use the default 0 to erase everything to the right of the cursor
