@@ -1,8 +1,10 @@
+#include <_string.h>
 #include <stdio.h>
 #include <sys/ttycom.h>
 #include <termios.h>
 #include <unistd.h>
 #include <errno.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -15,6 +17,13 @@ struct rexConfig {
     int screen_cols;
 };
 
+// Append buffer
+struct abuf {
+    char *b;
+    int len;
+};
+#define ABUF_INIT {NULL, 0}
+
 struct rexConfig R;
 
 
@@ -24,6 +33,8 @@ void enable_raw_mode();
 char rexReadKey();
 int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
+void abAppend(struct abuf *ab, const char *s, int len);
+void abFree(struct abuf *ab);
 void rexDrawRows();
 void rexRefreshScreen();
 void rexProcessKeyPress();
@@ -102,6 +113,19 @@ int getWinSize(int *cols, int *rows) {
         return 0;
     }
      
+}
+
+void abAppend(struct abuf *ab, const char *s, int len){
+    char *new = realloc(ab->b, ab->len + len);
+
+    if (new == NULL) return; // This lets us allocate a new string mem without destroying ab
+    memcpy(&new[ab->len], s, len); 
+    ab->b = new; //ab->b points to freed memory until resigned could create dangling pointer.
+    ab->len += len;
+}
+
+void abFree(struct abuf *ab) {
+    free(ab->b);
 }
 
 void rexDrawRows(){
