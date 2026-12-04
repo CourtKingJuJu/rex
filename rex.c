@@ -35,7 +35,7 @@ int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
 void abAppend(struct abuf *ab, const char *s, int len);
 void abFree(struct abuf *ab);
-void rexDrawRows();
+void rexDrawRows(struct abuf *ab);
 void rexRefreshScreen();
 void rexProcessKeyPress();
 void initRex();
@@ -128,23 +128,29 @@ void abFree(struct abuf *ab) {
     free(ab->b);
 }
 
-void rexDrawRows(){
+void rexDrawRows(struct abuf *ab){
     int y;
     for (y = 0; y < R.screen_rows; y++) {
-        write(STDOUT_FILENO, "~", 1);
+        abAppend(ab, "~", 1);
 
         if (y < R.screen_rows - 1) {
-            write(STDOUT_FILENO, "\r\n", 2);
+           abAppend(ab, "\r\n", 2);
         }
     }
 }
 
 void rexRefreshScreen() {
-    write(STDOUT_FILENO, "\x1b[2J", 4);
-    write(STDOUT_FILENO, "\x1b[H", 3);
 
-    rexDrawRows();
-    write(STDOUT_FILENO, "\x1b[H", 3);
+    struct abuf ab = ABUF_INIT;
+
+    abAppend(&ab, "\x1b[2J", 4);
+    abAppend(&ab, "\x1b[H", 3);
+
+    rexDrawRows(&ab);
+    abAppend(&ab,"\x1b[H", 3);
+
+    write(STDOUT_FILENO, ab.b, ab.len);
+    abFree(&ab);
 }
 
 
