@@ -135,8 +135,13 @@ void rexDrawRows(struct abuf *ab){
         if (y == R.screen_rows / 3) {
             char welcome[80];
             int welcome_len = snprintf(welcome, sizeof(welcome), "Rex Editor -- Version %s", REX_VERSION);
-
             if (welcome_len > R.screen_cols) welcome_len = R.screen_cols;
+            int padding = (R.screen_cols - welcome_len) / 2;
+            if (padding) {
+                abAppend(ab, "~", 1);
+                padding--;
+            }
+            while (padding--) abAppend(ab, " ", 1);
             abAppend(ab, welcome, welcome_len);
         } else {
             abAppend(ab, "~", 1);
