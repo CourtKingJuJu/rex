@@ -202,16 +202,24 @@ void rexRefreshScreen() {
 void rexMoveCursor(int key) {
     switch(key) {
         case ARROW_UP:
-            R.cy--;
+            if (R.cy != 0) {
+                R.cy--;
+            }
             break;
         case ARROW_LEFT:
-            R.cx--;
+            if (R.cx != 0) {
+                R.cx--;
+            }
             break;
         case ARROW_DOWN:
-            R.cy++;
+            if (R.cy != R.screen_rows - 1) {
+                R.cy++;
+            }
             break;
         case ARROW_RIGHT:
-            R.cx++;
+            if (R.cx != R.screen_cols - 1){
+                R.cx++;
+            }
             break;
     }
 }
