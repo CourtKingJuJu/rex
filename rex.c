@@ -13,6 +13,7 @@
 #define CTRL_KEY(k) ((k) & 0x1f)
 
 struct rexConfig {
+    int cx, cy;
     struct termios original_termios;
     int screen_rows;
     int screen_cols;
@@ -162,13 +163,33 @@ void rexRefreshScreen() {
     abAppend(&ab, "\x1b[H", 3);
 
     rexDrawRows(&ab);
-    abAppend(&ab,"\x1b[H", 3);
+
+    char buf[32];
+    snprintf(buf, sizeof(buf), "\x1b[%d;%dH", R.cy + 1, R.cx + 1);
+    abAppend(&ab, buf, strlen(buf));
+
     abAppend(&ab, "\x1b[?25h", 6);
 
     write(STDOUT_FILENO, ab.b, ab.len);
     abFree(&ab);
 }
 
+void rexMoveCursor(char key) {
+    switch(key) {
+        case 'w':
+            R.cy--;
+            break;
+        case 'a':
+            R.cx--;
+            break;
+        case 's':
+            R.cy++;
+            break;
+        case 'd':
+            R.cx++;
+            break;
+    }
+}
 
 void rexProcessKeyPress() {
     char c = rexReadKey();
@@ -178,10 +199,19 @@ void rexProcessKeyPress() {
             write(STDOUT_FILENO, "\x1b[H", 3);
             exit(0);
             break;
+        case 'w':
+        case 'a':
+        case 's':
+        case 'd':
+            rexMoveCursor(c);
+            break;
     }
 }
 
 void initRex() {
+    R.cx = 0;
+    R.cy = 0;
+
     if (getWinSize(&R.screen_cols, &R.screen_rows) == -1) clean_up(("getWinSize Error"));   
 }
 
