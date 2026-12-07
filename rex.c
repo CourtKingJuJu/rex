@@ -12,6 +12,12 @@
 #define REX_VERSION "0.0.1"
 #define CTRL_KEY(k) ((k) & 0x1f)
 
+enum rexKey {
+    ARROW_LEFT = 1000, // C Auto increments enums 
+    ARROW_RIGHT,
+    ARROW_UP,
+    ARROW_DOWN
+};
 struct rexConfig {
     int cx, cy;
     struct termios original_termios;
@@ -32,7 +38,7 @@ struct rexConfig R;
 void clean_up(const char *s);
 void disable_raw_mode();
 void enable_raw_mode();
-char rexReadKey();
+int rexReadKey();
 int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
 void abAppend(struct abuf *ab, const char *s, int len);
@@ -69,18 +75,37 @@ void enable_raw_mode() {
     raw.c_oflag = raw.c_oflag & ~(OPOST); // output flags
     raw.c_cflag = raw.c_cflag | ~(CS8); // control flags
     raw.c_cc[VMIN] = 0;
-    raw.c_cc[VTIME] = 100;
+    raw.c_cc[VTIME] = 0;
 
     if ( tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) == -1) clean_up("Error setting termios struct");
 }
 
-char rexReadKey() {
+int rexReadKey() {
     int nread;
     char c;
     while ((nread = read(STDIN_FILENO, &c, 1)) != 1) {
         if (nread == -1 && errno != EAGAIN) clean_up("read error");
     }
-    return c;
+
+    if (c == '\x1b') {
+        char seq[3];
+
+        if (read(STDIN_FILENO, &seq[0], 1) != 1) return '\x1b';
+        if (read(STDIN_FILENO, &seq[1], 1) != 1) return '\x1b';
+
+        if (seq[0] == '[') {
+            switch(seq[1]) {
+                case 'A': return ARROW_UP;
+                case 'B': return ARROW_DOWN;
+                case 'C': return ARROW_RIGHT;
+                case 'D': return ARROW_LEFT;
+            }
+        }
+
+        return '\x1b';
+    } else {
+        return c;
+    }
 }
 
 int getCursorPosition(int *rows, int *cols) {
@@ -174,35 +199,36 @@ void rexRefreshScreen() {
     abFree(&ab);
 }
 
-void rexMoveCursor(char key) {
+void rexMoveCursor(int key) {
     switch(key) {
-        case 'w':
+        case ARROW_UP:
             R.cy--;
             break;
-        case 'a':
+        case ARROW_LEFT:
             R.cx--;
             break;
-        case 's':
+        case ARROW_DOWN:
             R.cy++;
             break;
-        case 'd':
+        case ARROW_RIGHT:
             R.cx++;
             break;
     }
 }
 
 void rexProcessKeyPress() {
-    char c = rexReadKey();
+    int c = rexReadKey();
+    
     switch (c) {
         case CTRL_KEY('l'):
             write(STDOUT_FILENO, "\x1b[2J", 4);
             write(STDOUT_FILENO, "\x1b[H", 3);
             exit(0);
             break;
-        case 'w':
-        case 'a':
-        case 's':
-        case 'd':
+        case ARROW_DOWN:
+        case ARROW_UP:
+        case ARROW_RIGHT:
+        case ARROW_LEFT:
             rexMoveCursor(c);
             break;
     }
