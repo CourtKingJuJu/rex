@@ -37,7 +37,7 @@ struct rexConfig {
     int cx, cy;
     struct termios original_termios;
     int numrows;
-    erow row;
+    erow *row;
     int screen_rows;
     int screen_cols;
 };
@@ -58,6 +58,7 @@ void enable_raw_mode();
 int rexReadKey();
 int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
+void rexAppendRow(char *s, size_t len);
 void rexOpen(char *filename);
 void abAppend(struct abuf *ab, const char *s, int len);
 void abFree(struct abuf *ab);
@@ -183,6 +184,17 @@ int getWinSize(int *cols, int *rows) {
      
 }
 
+void rexAppendRow(char *s, size_t len) {
+    R.row = realloc(R.row, sizeof(erow) * (R.numrows + 1));
+    
+    int at = R.numrows;
+    R.row[at].size = len;
+    R.row[at].chars = malloc(len + 1);
+    memcpy(R.row[at].chars, s, len);
+    R.row[at].chars[len] = '\0';
+    R.numrows++;
+}
+
 void rexOpen(char *filename) {
     FILE *fp = fopen(filename, "r");
     if (!fp) clean_up("fopen");
@@ -190,15 +202,10 @@ void rexOpen(char *filename) {
     char *line = NULL;
     size_t linecap = 0;
     ssize_t linelen = 13;
-    linelen = getline(&line, &linecap, fp);
-    if (linelen != -1) {
+    while ((linelen = getline(&line, &linecap, fp)) != -1) {
         while (linelen > 0 && (line[linelen - 1] == '\n' || line[linelen - 1] == '\r'))
             linelen--;
-        R.row.size = linelen;
-        R.row.chars = malloc(linelen + 1);
-        memcpy(R.row.chars, line, linelen);
-        R.row.chars[linelen] = '\0';
-        R.numrows = 1;
+        rexAppendRow(line, linelen);
     }
     free(line);
     fclose(fp);
@@ -236,9 +243,9 @@ void rexDrawRows(struct abuf *ab){
                 abAppend(ab, "~", 1);
             }
         } else {
-            int len = R.row.size;
+            int len = R.row[y].size;
             if (len > R.screen_cols) len = R.screen_cols;
-            abAppend(ab, R.row.chars, len);
+            abAppend(ab, R.row[y].chars, len);
         }
 
         abAppend(ab, "\x1b[K", 3);
@@ -332,6 +339,7 @@ void initRex() {
     R.cx = 0;
     R.cy = 0;
     R.numrows = 0;
+    R.row = NULL;
 
     if (getWinSize(&R.screen_cols, &R.screen_rows) == -1) clean_up(("getWinSize Error"));   
 }
