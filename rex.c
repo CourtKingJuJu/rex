@@ -36,6 +36,7 @@ typedef struct erow {
 struct rexConfig {
     int cx, cy;
     struct termios original_termios;
+    int rowoff;
     int numrows;
     erow *row;
     int screen_rows;
@@ -227,7 +228,8 @@ void abFree(struct abuf *ab) {
 void rexDrawRows(struct abuf *ab){
     int y;
     for (y = 0; y < R.screen_rows; y++) {
-        if (y >= R.numrows) {
+        int filerow = y + R.rowoff;
+        if (filerow >= R.numrows) {
             if (R.numrows == 0 && y == R.screen_rows / 3) {
                 char welcome[80];
                 int welcome_len = snprintf(welcome, sizeof(welcome), "Rex Editor -- Version %s", REX_VERSION);
@@ -243,9 +245,9 @@ void rexDrawRows(struct abuf *ab){
                 abAppend(ab, "~", 1);
             }
         } else {
-            int len = R.row[y].size;
+            int len = R.row[filerow].size;
             if (len > R.screen_cols) len = R.screen_cols;
-            abAppend(ab, R.row[y].chars, len);
+            abAppend(ab, R.row[filerow].chars, len);
         }
 
         abAppend(ab, "\x1b[K", 3);
@@ -338,6 +340,7 @@ void rexProcessKeyPress() {
 void initRex() {
     R.cx = 0;
     R.cy = 0;
+    R.rowoff = 0;
     R.numrows = 0;
     R.row = NULL;
 
