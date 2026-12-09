@@ -1,5 +1,6 @@
 #include <_string.h>
 #include <stdio.h>
+#include <sys/_types/_ssize_t.h>
 #include <sys/ttycom.h>
 #include <termios.h>
 #include <unistd.h>
@@ -23,9 +24,16 @@ enum rexKey {
     PAGE_DOWN,
     DELETE_KEY
 };
+
+typedef struct erow {
+    int size;
+    char *chars;
+} erow;
 struct rexConfig {
     int cx, cy;
     struct termios original_termios;
+    int numrows;
+    erow row;
     int screen_rows;
     int screen_cols;
 };
@@ -46,6 +54,7 @@ void enable_raw_mode();
 int rexReadKey();
 int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
+void rexOpen();
 void abAppend(struct abuf *ab, const char *s, int len);
 void abFree(struct abuf *ab);
 void rexDrawRows(struct abuf *ab);
@@ -170,6 +179,17 @@ int getWinSize(int *cols, int *rows) {
      
 }
 
+void rexOpen() {
+    char *line = "Hello World!";
+    ssize_t linelen = 13;
+
+    R.row.size = linelen;
+    R.row.chars = malloc(linelen + 1);
+    memcpy(R.row.chars, line, linelen);
+    R.row.chars[linelen] = '\0';
+    R.numrows = 1;
+}
+
 void abAppend(struct abuf *ab, const char *s, int len){
     char *new = realloc(ab->b, ab->len + len);
 
@@ -186,19 +206,25 @@ void abFree(struct abuf *ab) {
 void rexDrawRows(struct abuf *ab){
     int y;
     for (y = 0; y < R.screen_rows; y++) {
-        if (y == R.screen_rows / 3) {
-            char welcome[80];
-            int welcome_len = snprintf(welcome, sizeof(welcome), "Rex Editor -- Version %s", REX_VERSION);
-            if (welcome_len > R.screen_cols) welcome_len = R.screen_cols;
-            int padding = (R.screen_cols - welcome_len) / 2;
-            if (padding) {
+        if (y >= R.numrows) {
+            if (y == R.screen_rows / 3) {
+                char welcome[80];
+                int welcome_len = snprintf(welcome, sizeof(welcome), "Rex Editor -- Version %s", REX_VERSION);
+                if (welcome_len > R.screen_cols) welcome_len = R.screen_cols;
+                int padding = (R.screen_cols - welcome_len) / 2;
+                if (padding) {
+                    abAppend(ab, "~", 1);
+                    padding--;
+                }
+                while (padding--) abAppend(ab, " ", 1);
+                abAppend(ab, welcome, welcome_len);
+            } else {
                 abAppend(ab, "~", 1);
-                padding--;
             }
-            while (padding--) abAppend(ab, " ", 1);
-            abAppend(ab, welcome, welcome_len);
         } else {
-            abAppend(ab, "~", 1);
+            int len = R.row.size;
+            if (len > R.screen_cols) len = R.screen_cols;
+            abAppend(ab, R.row.chars, len);
         }
 
         abAppend(ab, "\x1b[K", 3);
@@ -261,7 +287,7 @@ void rexProcessKeyPress() {
             write(STDOUT_FILENO, "\x1b[H", 3);
             exit(0);
             break;
-            
+
         case HOME_KEY:
             R.cx = 0;
             break;
@@ -291,6 +317,7 @@ void rexProcessKeyPress() {
 void initRex() {
     R.cx = 0;
     R.cy = 0;
+    R.numrows = 0;
 
     if (getWinSize(&R.screen_cols, &R.screen_rows) == -1) clean_up(("getWinSize Error"));   
 }
@@ -298,6 +325,7 @@ void initRex() {
 int main() {
     enable_raw_mode();
     initRex();
+    rexOpen();
 
     while (1) { 
         rexRefreshScreen();
