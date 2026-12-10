@@ -37,6 +37,7 @@ struct rexConfig {
     int cx, cy;
     struct termios original_termios;
     int rowoff;
+    int coloff;
     int numrows;
     erow *row;
     int screen_rows;
@@ -233,6 +234,12 @@ void rexScroll() {
     if (R.cy >= R.rowoff + R.screen_rows) {
         R.rowoff = R.cy - R.screen_rows + 1;
     }
+    if (R.cx < R.coloff) {
+        R.coloff = R.cx;
+    }
+    if (R.cx >= R.coloff + R.screen_cols) {
+        R.coloff = R.cx - R.screen_cols + 1;
+    }
 }
 
 void rexDrawRows(struct abuf *ab){
@@ -255,9 +262,10 @@ void rexDrawRows(struct abuf *ab){
                 abAppend(ab, "~", 1);
             }
         } else {
-            int len = R.row[filerow].size;
+            int len = R.row[filerow].size - R.coloff;
+            if (len < 0) len = 0;
             if (len > R.screen_cols) len = R.screen_cols;
-            abAppend(ab, R.row[filerow].chars, len);
+            abAppend(ab, &R.row[filerow].chars[R.coloff], len);
         }
 
         abAppend(ab, "\x1b[K", 3);
@@ -278,7 +286,8 @@ void rexRefreshScreen() {
     rexDrawRows(&ab);
 
     char buf[32];
-    snprintf(buf, sizeof(buf), "\x1b[%d;%dH", (R.cy - R.rowoff) + 1, R.cx + 1);
+    snprintf(buf, sizeof(buf), "\x1b[%d;%dH", (R.cy - R.rowoff) + 1, 
+                                              (R.cx - R.coloff) + 1);
     abAppend(&ab, buf, strlen(buf));
 
     abAppend(&ab, "\x1b[?25h", 6);
@@ -305,9 +314,7 @@ void rexMoveCursor(int key) {
             }
             break;
         case ARROW_RIGHT:
-            if (R.cx != R.screen_cols - 1){
-                R.cx++;
-            }
+            R.cx++;
             break;
     }
 }
@@ -352,6 +359,7 @@ void initRex() {
     R.cx = 0;
     R.cy = 0;
     R.rowoff = 0;
+    R.coloff = 0;
     R.numrows = 0;
     R.row = NULL;
 
