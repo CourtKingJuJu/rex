@@ -9,8 +9,10 @@
 #include <termios.h>
 #include <unistd.h>
 #include <errno.h>
+#include <stdarg.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <stdlib.h>
 #include <ctype.h>
 
@@ -48,6 +50,8 @@ struct rexConfig {
     int screen_rows;
     int screen_cols;
     char *filename;
+    char status_msg[80];
+    time_t status_msg_time;
 };
 
 // Append buffer
@@ -75,7 +79,9 @@ void abFree(struct abuf *ab);
 void rexScroll();
 void rexDrawRows(struct abuf *ab);
 void rexDrawStatusBar(struct abuf *ab);
+void rexDrawMessageBar(struct abuf *ab);
 void rexRefreshScreen();
+void rexSetStatusMessage(const char *fmt, ...);
 void rexProcessKeyPress();
 void initRex();
 
@@ -347,6 +353,15 @@ void rexDrawStatusBar(struct abuf *ab) {
         }
     }
     abAppend(ab, "\x1b[m", 3);
+    abAppend(ab, "\r\n", 2);
+}
+
+void rexDrawMessageBar(struct abuf *ab) {
+    abAppend(ab, "\x1b[K", 3);
+    int msglen = strlen(R.status_msg);
+    if (msglen > R.screen_cols) msglen = R.screen_cols;
+    if (msglen && time(NULL) - R.status_msg_time < 5)
+        abAppend(ab, R.status_msg, msglen);
 }
 
 void rexRefreshScreen() {
@@ -359,6 +374,7 @@ void rexRefreshScreen() {
 
     rexDrawRows(&ab);
     rexDrawStatusBar(&ab);
+    rexDrawMessageBar(&ab);
 
     char buf[32];
     snprintf(buf, sizeof(buf), "\x1b[%d;%dH", (R.cy - R.rowoff) + 1, 
@@ -369,6 +385,14 @@ void rexRefreshScreen() {
 
     write(STDOUT_FILENO, ab.b, ab.len);
     abFree(&ab);
+}
+
+void rexSetStatusMessage(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(R.status_msg, sizeof(R.status_msg), fmt, ap);
+    va_end(ap);
+    R.status_msg_time = time(NULL);
 }
 
 void rexMoveCursor(int key) {
@@ -463,9 +487,11 @@ void initRex() {
     R.numrows = 0;
     R.row = NULL;
     R.filename = NULL;
+    R.status_msg[0] = '\0';
+    R.status_msg_time = 0;
 
     if (getWinSize(&R.screen_cols, &R.screen_rows) == -1) clean_up(("getWinSize Error"));  
-    R.screen_rows -= 1; 
+    R.screen_rows -= 2; 
 }
 
 int main(int argc, char *argv[]) {
@@ -474,6 +500,8 @@ int main(int argc, char *argv[]) {
     if (argc >= 2) {
         rexOpen(argv[1]);
     }
+
+    rexSetStatusMessage("HELP: Ctrl-L = quit");
 
     while (1) { 
         rexRefreshScreen();
