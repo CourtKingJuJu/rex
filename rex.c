@@ -47,6 +47,7 @@ struct rexConfig {
     erow *row;
     int screen_rows;
     int screen_cols;
+    char *filename;
 };
 
 // Append buffer
@@ -73,6 +74,7 @@ void abAppend(struct abuf *ab, const char *s, int len);
 void abFree(struct abuf *ab);
 void rexScroll();
 void rexDrawRows(struct abuf *ab);
+void rexDrawStatusBar(struct abuf *ab);
 void rexRefreshScreen();
 void rexProcessKeyPress();
 void initRex();
@@ -244,6 +246,9 @@ void rexAppendRow(char *s, size_t len) {
 }
 
 void rexOpen(char *filename) {
+    free(R.filename);
+    R.filename = strdup(filename);
+
     FILE *fp = fopen(filename, "r");
     if (!fp) clean_up("fopen");
 
@@ -319,10 +324,29 @@ void rexDrawRows(struct abuf *ab){
         }
 
         abAppend(ab, "\x1b[K", 3);
-        if (y < R.screen_rows - 1) {
-           abAppend(ab, "\r\n", 2);
+        abAppend(ab, "\r\n", 2);
+    }
+}
+
+void rexDrawStatusBar(struct abuf *ab) {
+    abAppend(ab, "\x1b[7m", 4);
+    char status[80], rstatus[80];
+    int len = snprintf(status, sizeof(status), "%.20s - %d lines", 
+        R.filename ? R.filename : "No Name", R.numrows);
+    int rlen = snprintf(rstatus, sizeof(rstatus), "%d/%d",
+        R.cy + 1, R.numrows);
+    if (len > R.screen_cols) len = R.screen_cols;
+    abAppend(ab, status, len);
+    while (len < R.screen_cols){
+        if (R.screen_cols - len == rlen) {
+            abAppend(ab, rstatus, rlen);
+            break;
+        } else {
+            abAppend(ab, " ", 1);
+            len++;
         }
     }
+    abAppend(ab, "\x1b[m", 3);
 }
 
 void rexRefreshScreen() {
@@ -334,6 +358,7 @@ void rexRefreshScreen() {
     abAppend(&ab, "\x1b[H", 3);
 
     rexDrawRows(&ab);
+    rexDrawStatusBar(&ab);
 
     char buf[32];
     snprintf(buf, sizeof(buf), "\x1b[%d;%dH", (R.cy - R.rowoff) + 1, 
@@ -400,17 +425,25 @@ void rexProcessKeyPress() {
             break;
 
         case END_KEY:
-            R.cx = R.screen_cols - 1;
+            if (R.cy < R.numrows)
+                R.cx = R.row[R.cy].size;
             break;
 
         case PAGE_UP:
         case PAGE_DOWN:
             { 
-                int times = R.screen_rows;
-                while (times--) {
-                    rexMoveCursor((c == PAGE_UP) ? ARROW_UP : ARROW_DOWN);
+                if (c == PAGE_UP) {
+                    R.cy = R.rowoff;
+                } else if (c == PAGE_DOWN) {
+                    R.cy = R.rowoff + R.screen_rows - 1;
+                    if (R.cy > R.numrows) R.cy = R.numrows;
                 }
-            } break;
+
+                int times = R.screen_rows;
+                while (times--)
+                    rexMoveCursor(c == PAGE_UP ? ARROW_UP : ARROW_DOWN);
+            } 
+            break;
 
         case ARROW_DOWN:
         case ARROW_UP:
@@ -429,8 +462,10 @@ void initRex() {
     R.coloff = 0;
     R.numrows = 0;
     R.row = NULL;
+    R.filename = NULL;
 
-    if (getWinSize(&R.screen_cols, &R.screen_rows) == -1) clean_up(("getWinSize Error"));   
+    if (getWinSize(&R.screen_cols, &R.screen_rows) == -1) clean_up(("getWinSize Error"));  
+    R.screen_rows -= 1; 
 }
 
 int main(int argc, char *argv[]) {
