@@ -39,6 +39,7 @@ typedef struct erow {
 } erow;
 struct rexConfig {
     int cx, cy;
+    int rx;
     struct termios original_termios;
     int rowoff;
     int coloff;
@@ -64,6 +65,7 @@ void enable_raw_mode();
 int rexReadKey();
 int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
+int editorRowCxToRx(erow *row, int cx);
 void editorUpdateRow(erow *row);
 void rexAppendRow(char *s, size_t len);
 void rexOpen(char *filename);
@@ -192,6 +194,17 @@ int getWinSize(int *cols, int *rows) {
      
 }
 
+int editorRowCxToRx(erow *row, int cx) {
+    int rx = 0;
+    int j;
+    for (j = 0; j < cx; j++) {
+        if (row->chars[j] == '\t')
+            rx += (REX_TAB_STOP - 1) - (rx % REX_TAB_STOP);
+        rx++;
+    }
+    return rx;
+}
+
 void editorUpdateRow(erow *row) {
     int tabs = 0;
     int j;
@@ -260,17 +273,22 @@ void abFree(struct abuf *ab) {
 }
 
 void rexScroll() {
+    R.rx = 0;
+    if (R.cy < R.numrows) {
+        R.rx = editorRowCxToRx(&R.row[R.cy], R.cx);
+    }
+
     if (R.cy < R.rowoff) {
         R.rowoff = R.cy;
     }
     if (R.cy >= R.rowoff + R.screen_rows) {
         R.rowoff = R.cy - R.screen_rows + 1;
     }
-    if (R.cx < R.coloff) {
-        R.coloff = R.cx;
+    if (R.rx < R.coloff) {
+        R.coloff = R.rx;
     }
-    if (R.cx >= R.coloff + R.screen_cols) {
-        R.coloff = R.cx - R.screen_cols + 1;
+    if (R.rx >= R.coloff + R.screen_cols) {
+        R.coloff = R.rx - R.screen_cols + 1;
     }
 }
 
@@ -319,7 +337,7 @@ void rexRefreshScreen() {
 
     char buf[32];
     snprintf(buf, sizeof(buf), "\x1b[%d;%dH", (R.cy - R.rowoff) + 1, 
-                                              (R.cx - R.coloff) + 1);
+                                              (R.rx - R.coloff) + 1);
     abAppend(&ab, buf, strlen(buf));
 
     abAppend(&ab, "\x1b[?25h", 6);
@@ -406,6 +424,7 @@ void rexProcessKeyPress() {
 void initRex() {
     R.cx = 0;
     R.cy = 0;
+    R.rx = 0;
     R.rowoff = 0;
     R.coloff = 0;
     R.numrows = 0;
