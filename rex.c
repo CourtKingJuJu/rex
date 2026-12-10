@@ -297,6 +297,8 @@ void rexRefreshScreen() {
 }
 
 void rexMoveCursor(int key) {
+    erow *row = (R.cy >= R.numrows) ? NULL : &R.row[R.cy];
+
     switch(key) {
         case ARROW_UP:
             if (R.cy != 0) {
@@ -306,6 +308,9 @@ void rexMoveCursor(int key) {
         case ARROW_LEFT:
             if (R.cx != 0) {
                 R.cx--;
+            } else if (R.cy > 0) {
+                R.cy--;
+                R.cx = R.row[R.cy].size;
             }
             break;
         case ARROW_DOWN:
@@ -313,9 +318,20 @@ void rexMoveCursor(int key) {
                 R.cy++;
             }
             break;
-        case ARROW_RIGHT:
-            R.cx++;
+        case ARROW_RIGHT: 
+            if (row && R.cx < row->size) {
+                R.cx++;
+            } else if (row && R.cx == row->size) {
+                R.cy++;
+                R.cx = 0;
+            }
             break;
+    }
+
+    row = (R.cy >= R.numrows) ? NULL : &R.row[R.cy];
+    int rowlen = row ? row->size : 0;
+    if (R.cx > rowlen) {
+        R.cx = rowlen;
     }
 }
 
