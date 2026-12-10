@@ -278,7 +278,7 @@ void rexRefreshScreen() {
     rexDrawRows(&ab);
 
     char buf[32];
-    snprintf(buf, sizeof(buf), "\x1b[%d;%dH", R.cy + 1, R.cx + 1);
+    snprintf(buf, sizeof(buf), "\x1b[%d;%dH", (R.cy - R.rowoff) + 1, R.cx + 1);
     abAppend(&ab, buf, strlen(buf));
 
     abAppend(&ab, "\x1b[?25h", 6);
