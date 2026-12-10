@@ -15,6 +15,8 @@
 #include <ctype.h>
 
 #define REX_VERSION "0.0.1"
+#define REX_TAB_STOP 8
+
 #define CTRL_KEY(k) ((k) & 0x1f)
 
 enum rexKey {
@@ -31,7 +33,9 @@ enum rexKey {
 
 typedef struct erow {
     int size;
+    int rsize;
     char *chars;
+    char *render;
 } erow;
 struct rexConfig {
     int cx, cy;
@@ -60,6 +64,7 @@ void enable_raw_mode();
 int rexReadKey();
 int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
+void editorUpdateRow(erow *row);
 void rexAppendRow(char *s, size_t len);
 void rexOpen(char *filename);
 void abAppend(struct abuf *ab, const char *s, int len);
@@ -187,6 +192,28 @@ int getWinSize(int *cols, int *rows) {
      
 }
 
+void editorUpdateRow(erow *row) {
+    int tabs = 0;
+    int j;
+    for (j = 0; j < row->size; j++)
+        if (row->chars[j] == '\t') tabs++;
+    
+    free(row->render);
+    row->render = malloc(row->size + tabs*(REX_TAB_STOP - 1) + 1);
+
+    int idx = 0;
+    for (j = 0; j < row->size; j++) {
+        if (row->chars[j] == '\t') {
+            row->render[idx++] = ' ';
+            while (idx % REX_TAB_STOP != 0) row->render[idx++] = ' ';
+        } else {
+            row->render[idx++] = row->chars[j];
+        }
+    }
+    row->render[idx] = '\0';
+    row->rsize = idx;
+}
+
 void rexAppendRow(char *s, size_t len) {
     R.row = realloc(R.row, sizeof(erow) * (R.numrows + 1));
     
@@ -195,6 +222,11 @@ void rexAppendRow(char *s, size_t len) {
     R.row[at].chars = malloc(len + 1);
     memcpy(R.row[at].chars, s, len);
     R.row[at].chars[len] = '\0';
+
+    R.row[at].rsize = 0;
+    R.row[at].render = NULL;
+    editorUpdateRow(&R.row[at]);
+
     R.numrows++;
 }
 
@@ -262,10 +294,10 @@ void rexDrawRows(struct abuf *ab){
                 abAppend(ab, "~", 1);
             }
         } else {
-            int len = R.row[filerow].size - R.coloff;
+            int len = R.row[filerow].rsize - R.coloff;
             if (len < 0) len = 0;
             if (len > R.screen_cols) len = R.screen_cols;
-            abAppend(ab, &R.row[filerow].chars[R.coloff], len);
+            abAppend(ab, &R.row[filerow].render[R.coloff], len);
         }
 
         abAppend(ab, "\x1b[K", 3);
