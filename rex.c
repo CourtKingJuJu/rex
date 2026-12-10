@@ -63,6 +63,7 @@ void rexAppendRow(char *s, size_t len);
 void rexOpen(char *filename);
 void abAppend(struct abuf *ab, const char *s, int len);
 void abFree(struct abuf *ab);
+void rexScroll();
 void rexDrawRows(struct abuf *ab);
 void rexRefreshScreen();
 void rexProcessKeyPress();
@@ -225,6 +226,15 @@ void abFree(struct abuf *ab) {
     free(ab->b);
 }
 
+void rexScroll() {
+    if (R.cy < R.rowoff) {
+        R.rowoff = R.cy;
+    }
+    if (R.cy >= R.rowoff + R.screen_rows) {
+        R.rowoff = R.cy - R.screen_rows + 1;
+    }
+}
+
 void rexDrawRows(struct abuf *ab){
     int y;
     for (y = 0; y < R.screen_rows; y++) {
@@ -258,6 +268,7 @@ void rexDrawRows(struct abuf *ab){
 }
 
 void rexRefreshScreen() {
+    rexScroll();
 
     struct abuf ab = ABUF_INIT;
 
@@ -289,7 +300,7 @@ void rexMoveCursor(int key) {
             }
             break;
         case ARROW_DOWN:
-            if (R.cy != R.screen_rows - 1) {
+            if (R.cy != R.numrows) {
                 R.cy++;
             }
             break;
