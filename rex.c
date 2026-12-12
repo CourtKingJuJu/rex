@@ -4,6 +4,7 @@
 
 #include <_string.h>
 #include <stdio.h>
+#include <fcntl.h>
 #include <sys/_types/_ssize_t.h>
 #include <sys/ttycom.h>
 #include <termios.h>
@@ -270,6 +271,25 @@ void rexInsertChar(int c) {
     R.cx++;
 }
 
+char *rexRowsToString(int *buflen) {
+    int totlen = 0;
+    int j;
+    for (j =0; j < R.numrows; j++)
+        totlen += R.row[j].size + 1;
+    *buflen = totlen;
+
+    char *buf = malloc(totlen);
+    char *p = buf;
+    for (j = 0; j < R.numrows; j++) {
+        memcpy(p, R.row[j].chars, R.row[j].size);
+        p += R.row[j].size;
+        *p = '\n';
+        p++;
+    }
+
+    return buf;
+}
+
 void rexOpen(char *filename) {
     free(R.filename);
     R.filename = strdup(filename);
@@ -287,6 +307,19 @@ void rexOpen(char *filename) {
     }
     free(line);
     fclose(fp);
+}
+
+void rexSave() {
+    if (R.filename == NULL) return;
+
+    int len;
+    char *buf = rexRowsToString(&len);
+
+    int fd = open(R.filename, O_RDWR | O_CREAT, 0644);
+    ftruncate(fd, len);
+    write(fd, buf, len);
+    close(fd);
+    free(buf);
 }
 
 void abAppend(struct abuf *ab, const char *s, int len){
@@ -457,12 +490,19 @@ void rexProcessKeyPress() {
     int c = rexReadKey();
     
     switch (c) {
-        case CTRL_KEY('l'):
+        case '\r':
+            break;
+
+        case CTRL_KEY('k'):
             write(STDOUT_FILENO, "\x1b[2J", 4);
             write(STDOUT_FILENO, "\x1b[H", 3);
             exit(0);
             break;
-
+        
+        case CTRL_KEY('s'):
+            rexSave();
+            break; 
+            
         case HOME_KEY:
             R.cx = 0;
             break;
@@ -470,6 +510,11 @@ void rexProcessKeyPress() {
         case END_KEY:
             if (R.cy < R.numrows)
                 R.cx = R.row[R.cy].size;
+            break;
+        
+        case BACKSPACE:
+        case CTRL_KEY('h'):
+        case DELETE_KEY:
             break;
 
         case PAGE_UP:
@@ -494,6 +539,11 @@ void rexProcessKeyPress() {
         case ARROW_LEFT:
             rexMoveCursor(c);
             break;
+        
+        case CTRL_KEY('l'):
+        case '\x1b':
+            break;
+
         default:
             rexInsertChar(c);
             break;
