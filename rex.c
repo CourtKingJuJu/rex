@@ -22,6 +22,7 @@
 #define CTRL_KEY(k) ((k) & 0x1f)
 
 enum rexKey {
+    BACKSPACE = 127,
     ARROW_LEFT = 1000, // C Auto increments enums 
     ARROW_RIGHT,
     ARROW_UP,
@@ -73,6 +74,8 @@ int getWinSize(int *cols, int *rows);
 int editorRowCxToRx(erow *row, int cx);
 void editorUpdateRow(erow *row);
 void rexAppendRow(char *s, size_t len);
+void rexRowInsertChar(erow *row, int at, int c);
+void rexInsertChar(int c);
 void rexOpen(char *filename);
 void abAppend(struct abuf *ab, const char *s, int len);
 void abFree(struct abuf *ab);
@@ -249,6 +252,22 @@ void rexAppendRow(char *s, size_t len) {
     editorUpdateRow(&R.row[at]);
 
     R.numrows++;
+}
+void rexRowInsertChar(erow *row, int at, int c) {
+    if (at < 0 || at > row->size) at = row->size;
+    row->chars = realloc(row->chars, row->size + 2);
+    memmove(&row->chars[at + 1], &row->chars[at], row->size - at + 1);
+    row->size++;
+    row->chars[at] = c;
+    editorUpdateRow(row); 
+}
+
+void rexInsertChar(int c) {
+    if (R.cy == R.numrows) {
+        rexAppendRow(" ", 0);
+    }
+    rexRowInsertChar(&R.row[R.cy], R.cx, c);
+    R.cx++;
 }
 
 void rexOpen(char *filename) {
@@ -474,6 +493,9 @@ void rexProcessKeyPress() {
         case ARROW_RIGHT:
         case ARROW_LEFT:
             rexMoveCursor(c);
+            break;
+        default:
+            rexInsertChar(c);
             break;
     }
 }
