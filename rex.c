@@ -19,6 +19,7 @@
 
 #define REX_VERSION "0.0.1"
 #define REX_TAB_STOP 8
+#define REX_QUIT_TIMES 3
 
 #define CTRL_KEY(k) ((k) & 0x1f)
 
@@ -502,6 +503,8 @@ void rexMoveCursor(int key) {
 }
 
 void rexProcessKeyPress() {
+    static int quit_times = REX_QUIT_TIMES; 
+
     int c = rexReadKey();
     
     switch (c) {
@@ -509,6 +512,12 @@ void rexProcessKeyPress() {
             break;
 
         case CTRL_KEY('k'):
+        if (R.dirty && quit_times > 0) {
+            rexSetStatusMessage("WARNING!!! File has unsaved changes. "
+            "Press Ctrl-Q %d more times to quit.", quit_times);
+            quit_times--;
+            return;
+        }
             write(STDOUT_FILENO, "\x1b[2J", 4);
             write(STDOUT_FILENO, "\x1b[H", 3);
             exit(0);
@@ -563,6 +572,8 @@ void rexProcessKeyPress() {
             rexInsertChar(c);
             break;
     }
+    
+    quit_times = REX_QUIT_TIMES;
 }
 
 void initRex() {
