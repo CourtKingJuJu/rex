@@ -51,6 +51,7 @@ struct rexConfig {
     erow *row;
     int screen_rows;
     int screen_cols;
+    int dirty;
     char *filename;
     char status_msg[80];
     time_t status_msg_time;
@@ -253,6 +254,7 @@ void rexAppendRow(char *s, size_t len) {
     editorUpdateRow(&R.row[at]);
 
     R.numrows++;
+    R.dirty++;
 }
 void rexRowInsertChar(erow *row, int at, int c) {
     if (at < 0 || at > row->size) at = row->size;
@@ -261,6 +263,7 @@ void rexRowInsertChar(erow *row, int at, int c) {
     row->size++;
     row->chars[at] = c;
     editorUpdateRow(row); 
+    R.dirty++;
 }
 
 void rexInsertChar(int c) {
@@ -307,6 +310,7 @@ void rexOpen(char *filename) {
     }
     free(line);
     fclose(fp);
+    R.dirty = 0;
 }
 
 void rexSave() {
@@ -316,10 +320,20 @@ void rexSave() {
     char *buf = rexRowsToString(&len);
 
     int fd = open(R.filename, O_RDWR | O_CREAT, 0644);
-    ftruncate(fd, len);
-    write(fd, buf, len);
-    close(fd);
+    if (fd != -1) {
+        if (ftruncate(fd, len) != -1) {
+            if (write(fd, buf, len) == len) {
+                close(fd);
+                free(buf);
+                R.dirty = 0;
+                rexSetStatusMessage("%d bytes written to disk", len);
+                return;
+            }
+        }
+        close(fd);
+    }
     free(buf);
+    rexSetStatusMessage("Can't save I/O error: %s", strerror(errno));
 }
 
 void abAppend(struct abuf *ab, const char *s, int len){
@@ -389,8 +403,9 @@ void rexDrawRows(struct abuf *ab){
 void rexDrawStatusBar(struct abuf *ab) {
     abAppend(ab, "\x1b[7m", 4);
     char status[80], rstatus[80];
-    int len = snprintf(status, sizeof(status), "%.20s - %d lines", 
-        R.filename ? R.filename : "No Name", R.numrows);
+    int len = snprintf(status, sizeof(status), "%.20s - %d lines %s", 
+        R.filename ? R.filename : "No Name", R.numrows, 
+        R.dirty ? "(modified)" : "");
     int rlen = snprintf(rstatus, sizeof(rstatus), "%d/%d",
         R.cy + 1, R.numrows);
     if (len > R.screen_cols) len = R.screen_cols;
@@ -558,6 +573,7 @@ void initRex() {
     R.coloff = 0;
     R.numrows = 0;
     R.row = NULL;
+    R.dirty = 0;
     R.filename = NULL;
     R.status_msg[0] = '\0';
     R.status_msg_time = 0;
@@ -573,7 +589,7 @@ int main(int argc, char *argv[]) {
         rexOpen(argv[1]);
     }
 
-    rexSetStatusMessage("HELP: Ctrl-L = quit");
+    rexSetStatusMessage("HELP: Ctrl-K = quit | Ctrl-S = Save");
 
     while (1) { 
         rexRefreshScreen();
