@@ -76,7 +76,7 @@ int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
 int editorRowCxToRx(erow *row, int cx);
 void editorUpdateRow(erow *row);
-void rexAppendRow(char *s, size_t len);
+void rexInsertRow(int at, char *s, size_t len);
 void rexRowInsertChar(erow *row, int at, int c);
 void rexInsertChar(int c);
 void rexOpen(char *filename);
@@ -241,10 +241,12 @@ void editorUpdateRow(erow *row) {
     row->rsize = idx;
 }
 
-void rexAppendRow(char *s, size_t len) {
+void rexInsertRow(int at, char *s, size_t len) {
+    if (at < 0 || at > R.numrows) return;
+
     R.row = realloc(R.row, sizeof(erow) * (R.numrows + 1));
-    
-    int at = R.numrows;
+    memmove(&R.row[at + 1], &R.row[at], sizeof(erow) * R.numrows + 1);
+
     R.row[at].size = len;
     R.row[at].chars = malloc(len + 1);
     memcpy(R.row[at].chars, s, len);
@@ -257,6 +259,35 @@ void rexAppendRow(char *s, size_t len) {
     R.numrows++;
     R.dirty++;
 }
+
+void rexInsertNewLine() {
+    if (R.cx == 0) {
+        rexInsertRow(R.cy, "", 0);
+    } else {
+        erow *row = &R.row[R.cy];
+        rexInsertRow(R.cy + 1, &row->chars[R.cx], row->size - R.cx);
+        row = &R.row[R.cy];
+        row->size = R.cx;
+        row->chars[row->size] = '\0';
+        editorUpdateRow(row);
+    }
+    R.cy++;
+    R.cx = 0;
+}
+
+void rexFreeRow(erow *row) {
+    free(row->render);
+    free(row->chars);
+}
+
+void rexDelRow(int at) {
+    if (at < 0 || at >= R.numrows) return;
+    rexFreeRow(&R.row[at]);
+    memmove(&R.row[at], &R.row[at + 1], sizeof(erow) * (R.numrows - at - 1));
+    R.numrows--;
+    R.dirty++;
+}
+
 void rexRowInsertChar(erow *row, int at, int c) {
     if (at < 0 || at > row->size) at = row->size;
     row->chars = realloc(row->chars, row->size + 2);
@@ -264,6 +295,15 @@ void rexRowInsertChar(erow *row, int at, int c) {
     row->size++;
     row->chars[at] = c;
     editorUpdateRow(row); 
+    R.dirty++;
+}
+
+void rexRowAppendString(erow *row, char *s, size_t len) {
+    row->chars = realloc(row->chars, row->size + len + 1);
+    memcpy(&row->chars[row->size], s, len);
+    row->size += len;
+    row->chars[row->size] = '\0';
+    editorUpdateRow(row);
     R.dirty++;
 }
 
@@ -277,7 +317,7 @@ void rexRowDelChar(erow *row, int at) {
 
 void rexInsertChar(int c) {
     if (R.cy == R.numrows) {
-        rexAppendRow(" ", 0);
+        rexInsertRow(R.numrows, " ", 0);
     }
     rexRowInsertChar(&R.row[R.cy], R.cx, c);
     R.cx++;
@@ -285,11 +325,17 @@ void rexInsertChar(int c) {
 
 void rexDelChar() {
     if (R.cy == R.numrows) return;
+    if (R.cx == 0 && R.cy == 0) return;
 
     erow *row = &R.row[R.cy];
     if (R.cx > 0) {
         rexRowDelChar(row, R.cx -1);
         R.cx--;
+    } else {
+        R.cx = R.row[R.cy - 1].size;
+        rexRowAppendString(&R.row[R.cy - 1], row->chars, row->size);
+        rexDelRow(R.cy);
+        R.cy--;
     }
 }
 
@@ -325,7 +371,7 @@ void rexOpen(char *filename) {
     while ((linelen = getline(&line, &linecap, fp)) != -1) {
         while (linelen > 0 && (line[linelen - 1] == '\n' || line[linelen - 1] == '\r'))
             linelen--;
-        rexAppendRow(line, linelen);
+        rexInsertRow(R.numrows, line, linelen);
     }
     free(line);
     fclose(fp);
@@ -527,6 +573,7 @@ void rexProcessKeyPress() {
     
     switch (c) {
         case '\r':
+            rexInsertNewLine();
             break;
 
         case CTRL_KEY('k'):
