@@ -245,7 +245,7 @@ void rexInsertRow(int at, char *s, size_t len) {
     if (at < 0 || at > R.numrows) return;
 
     R.row = realloc(R.row, sizeof(erow) * (R.numrows + 1));
-    memmove(&R.row[at + 1], &R.row[at], sizeof(erow) * R.numrows + 1);
+    memmove(&R.row[at + 1], &R.row[at], sizeof(erow) * (R.numrows - at));
 
     R.row[at].size = len;
     R.row[at].chars = malloc(len + 1);
