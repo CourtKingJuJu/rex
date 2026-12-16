@@ -89,6 +89,7 @@ void rexDrawMessageBar(struct abuf *ab);
 void rexRefreshScreen();
 void rexSetStatusMessage(const char *fmt, ...);
 void rexProcessKeyPress();
+char *rexPrompt(char *prompt);
 void initRex();
 
 
@@ -379,7 +380,13 @@ void rexOpen(char *filename) {
 }
 
 void rexSave() {
-    if (R.filename == NULL) return;
+    if (R.filename == NULL) {
+        R.filename = rexPrompt("Save as: %s");
+        if (R.filename == NULL) {
+            rexSetStatusMessage("Save aborted");
+            return;
+        }
+    }
 
     int len;
     char *buf = rexRowsToString(&len);
@@ -525,6 +532,40 @@ void rexSetStatusMessage(const char *fmt, ...) {
     vsnprintf(R.status_msg, sizeof(R.status_msg), fmt, ap);
     va_end(ap);
     R.status_msg_time = time(NULL);
+}
+
+char *rexPrompt(char *prompt) {
+    size_t bufsize = 128;
+    char *buf = malloc(bufsize);
+
+    size_t buflen = 0;
+    buf[0] = '\0';
+
+    while (1) {
+        rexSetStatusMessage(prompt, buf);
+        rexRefreshScreen();
+
+        int c = rexReadKey();
+        if (c == DELETE_KEY || c == CTRL_KEY('h') || c == BACKSPACE ) {
+            if (buflen != 0) buf[--buflen] = '\0';
+        } else if (c == '\x1b') {
+            rexSetStatusMessage("");
+            free(buf);
+            return NULL;
+        } else if (c == '\r') {
+            if (buflen != 0) {
+                rexSetStatusMessage("");
+                return buf;
+            }
+        } else if (!iscntrl(c) && c < 128) {
+            if (buflen == bufsize - 1) {
+                bufsize *= 2;
+                buf = realloc(buf, bufsize);
+            }
+            buf[buflen++] = c;
+            buf[buflen] = '\0';
+        }
+    }
 }
 
 void rexMoveCursor(int key) {
