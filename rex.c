@@ -267,12 +267,30 @@ void rexRowInsertChar(erow *row, int at, int c) {
     R.dirty++;
 }
 
+void rexRowDelChar(erow *row, int at) {
+    if (at < 0 || at >= row->size) return;
+    memmove(&row->chars[at], &row->chars[at + 1], row->size - at);
+    row->size--;
+    editorUpdateRow(row);
+    R.dirty++;
+}
+
 void rexInsertChar(int c) {
     if (R.cy == R.numrows) {
         rexAppendRow(" ", 0);
     }
     rexRowInsertChar(&R.row[R.cy], R.cx, c);
     R.cx++;
+}
+
+void rexDelChar() {
+    if (R.cy == R.numrows) return;
+
+    erow *row = &R.row[R.cy];
+    if (R.cx > 0) {
+        rexRowDelChar(row, R.cx -1);
+        R.cx--;
+    }
 }
 
 char *rexRowsToString(int *buflen) {
@@ -514,7 +532,7 @@ void rexProcessKeyPress() {
         case CTRL_KEY('k'):
         if (R.dirty && quit_times > 0) {
             rexSetStatusMessage("WARNING!!! File has unsaved changes. "
-            "Press Ctrl-Q %d more times to quit.", quit_times);
+            "Press Ctrl-K %d more times to quit.", quit_times);
             quit_times--;
             return;
         }
@@ -539,6 +557,8 @@ void rexProcessKeyPress() {
         case BACKSPACE:
         case CTRL_KEY('h'):
         case DELETE_KEY:
+            if (c == DELETE_KEY) rexMoveCursor(ARROW_RIGHT);
+            rexDelChar();
             break;
 
         case PAGE_UP:
@@ -572,7 +592,7 @@ void rexProcessKeyPress() {
             rexInsertChar(c);
             break;
     }
-    
+
     quit_times = REX_QUIT_TIMES;
 }
 
