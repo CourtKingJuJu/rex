@@ -422,16 +422,35 @@ void rexSave() {
 }
 
 void rexFindCallback(char *query, int key) {
+    static int last_match = -1;
+    static int direction = 1;
+
     if (key == '\r' || key == '\x1b') {
+        last_match = -1;
+        direction = 1;
         return;
+    } else if (key == ARROW_RIGHT || key == ARROW_DOWN) {
+        direction = 1;
+    } else if (key == ARROW_LEFT || key == ARROW_UP) {
+        direction = -1;
+    } else {
+        last_match = -1;
+        direction = 1;
     }
 
+    if (last_match == -1) direction = 1;
+    int current = last_match;
     int i;
     for (i = 0; i < R.numrows; i++) {
-        erow *row = &R.row[i];
+        current += direction;
+        if (current == -1) current = R.numrows - 1;
+        else if (current == R.numrows) current = 0;
+
+        erow *row = &R.row[current];
         char *match = strstr(row->render, query);
         if (match) {
-            R.cy = i;
+            last_match = current;
+            R.cy = current;
             R.cx = rexRowRxToCx(row, match - row->render);
             R.rowoff = R.numrows;
             break;
@@ -440,10 +459,20 @@ void rexFindCallback(char *query, int key) {
 }
 
 void rexFind() {
-    char *query = rexPrompt("search: %s (ESC to cancel)", rexFindCallback);
+    int saved_cx = R.cx;
+    int saved_cy = R.cy;
+    int saved_coloff = R.coloff;
+    int saved_rowoff = R.rowoff;
+
+    char *query = rexPrompt("search: %s (ESC/Arrows/Enter)", rexFindCallback);
 
     if (query) {
         free(query);
+    } else {
+        R.cx = saved_cx;
+        R.cy = saved_cy;
+        R.coloff = saved_coloff;
+        R.rowoff = saved_rowoff;
     }
 }
 void abAppend(struct abuf *ab, const char *s, int len){
