@@ -74,7 +74,7 @@ void enable_raw_mode();
 int rexReadKey();
 int getCursorPosition(int *cols, int *rows);
 int getWinSize(int *cols, int *rows);
-int editorRowCxToRx(erow *row, int cx);
+int rexRowCxToRx(erow *row, int cx);
 void editorUpdateRow(erow *row);
 void rexInsertRow(int at, char *s, size_t len);
 void rexRowInsertChar(erow *row, int at, int c);
@@ -89,7 +89,7 @@ void rexDrawMessageBar(struct abuf *ab);
 void rexRefreshScreen();
 void rexSetStatusMessage(const char *fmt, ...);
 void rexProcessKeyPress();
-char *rexPrompt(char *prompt);
+char *rexPrompt(char *prompt, void (*callback)(char *, int));
 void initRex();
 
 
@@ -209,7 +209,7 @@ int getWinSize(int *cols, int *rows) {
      
 }
 
-int editorRowCxToRx(erow *row, int cx) {
+int rexRowCxToRx(erow *row, int cx) {
     int rx = 0;
     int j;
     for (j = 0; j < cx; j++) {
@@ -218,6 +218,19 @@ int editorRowCxToRx(erow *row, int cx) {
         rx++;
     }
     return rx;
+}
+
+int rexRowRxToCx(erow *row, int rx) {
+    int cur_rx = 0;
+    int cx;
+    for (cx = 0; cx < row->size; cx++) {
+        if (row->chars[cx] == '\t')
+            cur_rx += (REX_TAB_STOP - 1) - (cur_rx % REX_TAB_STOP);
+        cur_rx++;
+
+        if (cur_rx > rx) return cx;
+    }
+    return cx;
 }
 
 void editorUpdateRow(erow *row) {
@@ -381,7 +394,7 @@ void rexOpen(char *filename) {
 
 void rexSave() {
     if (R.filename == NULL) {
-        R.filename = rexPrompt("Save as: %s");
+        R.filename = rexPrompt("Save as: %s", NULL);
         if (R.filename == NULL) {
             rexSetStatusMessage("Save aborted");
             return;
@@ -408,6 +421,31 @@ void rexSave() {
     rexSetStatusMessage("Can't save I/O error: %s", strerror(errno));
 }
 
+void rexFindCallback(char *query, int key) {
+    if (key == '\r' || key == '\x1b') {
+        return;
+    }
+
+    int i;
+    for (i = 0; i < R.numrows; i++) {
+        erow *row = &R.row[i];
+        char *match = strstr(row->render, query);
+        if (match) {
+            R.cy = i;
+            R.cx = rexRowRxToCx(row, match - row->render);
+            R.rowoff = R.numrows;
+            break;
+        }
+    }
+}
+
+void rexFind() {
+    char *query = rexPrompt("search: %s (ESC to cancel)", rexFindCallback);
+
+    if (query) {
+        free(query);
+    }
+}
 void abAppend(struct abuf *ab, const char *s, int len){
     char *new = realloc(ab->b, ab->len + len);
 
@@ -424,7 +462,7 @@ void abFree(struct abuf *ab) {
 void rexScroll() {
     R.rx = 0;
     if (R.cy < R.numrows) {
-        R.rx = editorRowCxToRx(&R.row[R.cy], R.cx);
+        R.rx = rexRowCxToRx(&R.row[R.cy], R.cx);
     }
 
     if (R.cy < R.rowoff) {
@@ -534,7 +572,7 @@ void rexSetStatusMessage(const char *fmt, ...) {
     R.status_msg_time = time(NULL);
 }
 
-char *rexPrompt(char *prompt) {
+char *rexPrompt(char *prompt, void (*callback)(char *, int)) {
     size_t bufsize = 128;
     char *buf = malloc(bufsize);
 
@@ -550,6 +588,7 @@ char *rexPrompt(char *prompt) {
             if (buflen != 0) buf[--buflen] = '\0';
         } else if (c == '\x1b') {
             rexSetStatusMessage("");
+            if (callback) callback(buf, c);
             free(buf);
             return NULL;
         } else if (c == '\r') {
@@ -560,11 +599,14 @@ char *rexPrompt(char *prompt) {
         } else if (!iscntrl(c) && c < 128) {
             if (buflen == bufsize - 1) {
                 bufsize *= 2;
+                if (callback) callback(buf, c);
                 buf = realloc(buf, bufsize);
             }
             buf[buflen++] = c;
             buf[buflen] = '\0';
         }
+
+        if (callback) callback(buf, c);
     }
 }
 
@@ -649,6 +691,10 @@ void rexProcessKeyPress() {
             rexDelChar();
             break;
 
+        case CTRL_KEY('f'):
+            rexFind();
+            break;
+
         case PAGE_UP:
         case PAGE_DOWN:
             { 
@@ -708,7 +754,7 @@ int main(int argc, char *argv[]) {
         rexOpen(argv[1]);
     }
 
-    rexSetStatusMessage("HELP: Ctrl-K = quit | Ctrl-S = Save");
+    rexSetStatusMessage("HELP: Ctrl-K = quit | Ctrl-S = Save | Ctrl-F = find");
 
     while (1) { 
         rexRefreshScreen();
