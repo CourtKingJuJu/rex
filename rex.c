@@ -287,6 +287,12 @@ void rexSelectSyntaxHighlight() {
             if ((is_ext && ext && !strcmp(ext, s->filematch[i])) || 
                 (!is_ext && strstr(R.filename, s->filematch[i]))) {
                 R.syntax = s;
+
+                int filerow;
+                for (filerow = 0; filerow < R.numrows; filerow++) {
+                    rexUpdateSyntax(&R.row[filerow]);
+                }
+                
                 return;
             }
             i++;
