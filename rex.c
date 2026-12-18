@@ -92,7 +92,7 @@ struct rexSyntax HLDB[] = {
     },
 };
 
-#define HLDB_ENTRIES (sizeof(HLDB) / sizeof(HLDB[0]));
+#define HLDB_ENTRIES (sizeof(HLDB) / sizeof(HLDB[0]))
 
 void clean_up(const char *s);
 void disable_raw_mode();
@@ -242,19 +242,22 @@ void rexUpdateSyntax(erow *row) {
     row->hl = realloc(row->hl, row->rsize);
     memset(row->hl, HL_NORMAL, row->rsize);
 
+    if (R.syntax == NULL) return;
+
     int prev_sep = 1;
 
     int i = 0;
     while (i < row->rsize) {
         char c = row->render[i];
         unsigned char prev_hl = (i > 0) ? row->hl[i - 1] : HL_NORMAL;
-
-        if ((isdigit(c) && (prev_sep || prev_hl == HL_NUMBER)) ||
-              (c == '.' && prev_hl == HL_NUMBER)) {
-            row->hl[i] = HL_NUMBER;
-            i++;
-            prev_sep = 0;
-            continue;
+        if (R.syntax->flags & HL_HIGHLIGHT_NUMBERS) {
+            if ((isdigit(c) && (prev_sep || prev_hl == HL_NUMBER)) ||
+                (c == '.' && prev_hl == HL_NUMBER)) {
+                row->hl[i] = HL_NUMBER;
+                i++;
+                prev_sep = 0;
+                continue;
+            }
         }
 
         prev_sep = is_separator(c);
@@ -267,6 +270,27 @@ int rexSyntaxToColor(int hl) {
         case HL_NUMBER: return 31;
         case HL_MATCH: return 34;
         default: return 37;
+    }
+}
+
+void rexSelectSyntaxHighlight() {
+    R.syntax = NULL;
+    if (R.filename == NULL) return;
+
+    char *ext = strrchr(R.filename, '.');
+
+    for (unsigned int j = 0; j < HLDB_ENTRIES; j++) {
+        struct rexSyntax *s = &HLDB[j];
+        unsigned int i = 0;
+        while (s->filematch[i]) {
+            int is_ext = (s->filematch[i][0] == '.');
+            if ((is_ext && ext && !strcmp(ext, s->filematch[i])) || 
+                (!is_ext && strstr(R.filename, s->filematch[i]))) {
+                R.syntax = s;
+                return;
+            }
+            i++;
+        }
     }
 }
 
@@ -441,6 +465,8 @@ void rexOpen(char *filename) {
     free(R.filename);
     R.filename = strdup(filename);
 
+    rexSelectSyntaxHighlight();
+
     FILE *fp = fopen(filename, "r");
     if (!fp) clean_up("fopen");
 
@@ -464,6 +490,7 @@ void rexSave() {
             rexSetStatusMessage("Save aborted");
             return;
         }
+        rexSelectSyntaxHighlight();
     }
 
     int len;
@@ -646,8 +673,8 @@ void rexDrawStatusBar(struct abuf *ab) {
     int len = snprintf(status, sizeof(status), "%.20s - %d lines %s", 
         R.filename ? R.filename : "No Name", R.numrows, 
         R.dirty ? "(modified)" : "");
-    int rlen = snprintf(rstatus, sizeof(rstatus), "%d/%d",
-        R.cy + 1, R.numrows);
+    int rlen = snprintf(rstatus, sizeof(rstatus), "%s | %d%d",
+        R.syntax ? R.syntax->filetype : "no ft", R.cy + 1, R.numrows);
     if (len > R.screen_cols) len = R.screen_cols;
     abAppend(ab, status, len);
     while (len < R.screen_cols){
