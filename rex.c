@@ -42,6 +42,13 @@ enum rexHighlight {
     HL_MATCH
 };
 
+#define HL_HIGHLIGHT_NUMBERS (1<<0)
+
+struct rexSyntax {
+    char *filetype;
+    char **filematch;
+    int flags;
+};
 typedef struct erow {
     int size;
     int rsize;
@@ -62,6 +69,7 @@ struct rexConfig {
     int dirty;
     char *filename;
     char status_msg[80];
+    struct rexSyntax *syntax;
     time_t status_msg_time;
 };
 
@@ -74,6 +82,17 @@ struct abuf {
 
 struct rexConfig R;
 
+char *C_HL_extensions[] = {".c", ".h", ".cpp", NULL};
+
+struct rexSyntax HLDB[] = {
+    {
+        "c",
+        C_HL_extensions,
+        HL_HIGHLIGHT_NUMBERS
+    },
+};
+
+#define HLDB_ENTRIES (sizeof(HLDB) / sizeof(HLDB[0]));
 
 void clean_up(const char *s);
 void disable_raw_mode();
@@ -98,7 +117,6 @@ void rexSetStatusMessage(const char *fmt, ...);
 void rexProcessKeyPress();
 char *rexPrompt(char *prompt, void (*callback)(char *, int));
 void initRex();
-
 
 // Error Exit Logic.
 void clean_up(const char *s){
@@ -216,15 +234,31 @@ int getWinSize(int *cols, int *rows) {
      
 }
 
+int is_separator(int c) {
+    return isspace(c) || c == '\0' || strchr(",.()+-/*=~%<>[];", c) != NULL;
+}
+
 void rexUpdateSyntax(erow *row) {
     row->hl = realloc(row->hl, row->rsize);
     memset(row->hl, HL_NORMAL, row->rsize);
 
-    int i;
-    for (i = 0; i < row->rsize; i++) {
-        if (isdigit(row->render[i])) {
+    int prev_sep = 1;
+
+    int i = 0;
+    while (i < row->rsize) {
+        char c = row->render[i];
+        unsigned char prev_hl = (i > 0) ? row->hl[i - 1] : HL_NORMAL;
+
+        if ((isdigit(c) && (prev_sep || prev_hl == HL_NUMBER)) ||
+              (c == '.' && prev_hl == HL_NUMBER)) {
             row->hl[i] = HL_NUMBER;
+            i++;
+            prev_sep = 0;
+            continue;
         }
+
+        prev_sep = is_separator(c);
+        i++;
     }
 }
 
@@ -838,6 +872,7 @@ void initRex() {
     R.filename = NULL;
     R.status_msg[0] = '\0';
     R.status_msg_time = 0;
+    R.syntax = NULL;
 
     if (getWinSize(&R.screen_cols, &R.screen_rows) == -1) clean_up(("getWinSize Error"));  
     R.screen_rows -= 2; 
