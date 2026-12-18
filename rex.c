@@ -36,11 +36,17 @@ enum rexKey {
     DELETE_KEY
 };
 
+enum rexHighlight {
+    HL_NORMAL = 0,
+    HL_NUMBER
+};
+
 typedef struct erow {
     int size;
     int rsize;
     char *chars;
     char *render;
+    unsigned char *hl;
 } erow;
 struct rexConfig {
     int cx, cy;
@@ -209,6 +215,25 @@ int getWinSize(int *cols, int *rows) {
      
 }
 
+void rexUpdateSyntax(erow *row) {
+    row->hl = realloc(row->hl, row->rsize);
+    memset(row->hl, HL_NORMAL, row->rsize);
+
+    int i;
+    for (i = 0; i < row->rsize; i++) {
+        if (isdigit(row->render[i])) {
+            row->hl[i] = HL_NUMBER;
+        }
+    }
+}
+
+int rexSyntaxToColor(int hl) {
+    switch (hl) {
+        case HL_NUMBER: return 31;
+        default: return 37;
+    }
+}
+
 int rexRowCxToRx(erow *row, int cx) {
     int rx = 0;
     int j;
@@ -253,6 +278,8 @@ void editorUpdateRow(erow *row) {
     }
     row->render[idx] = '\0';
     row->rsize = idx;
+
+    rexUpdateSyntax(row);
 }
 
 void rexInsertRow(int at, char *s, size_t len) {
@@ -268,6 +295,7 @@ void rexInsertRow(int at, char *s, size_t len) {
 
     R.row[at].rsize = 0;
     R.row[at].render = NULL;
+    R.row[at].hl = NULL;
     editorUpdateRow(&R.row[at]);
 
     R.numrows++;
@@ -292,6 +320,7 @@ void rexInsertNewLine() {
 void rexFreeRow(erow *row) {
     free(row->render);
     free(row->chars);
+    free(row->hl);
 }
 
 void rexDelRow(int at) {
@@ -531,7 +560,29 @@ void rexDrawRows(struct abuf *ab){
             int len = R.row[filerow].rsize - R.coloff;
             if (len < 0) len = 0;
             if (len > R.screen_cols) len = R.screen_cols;
-            abAppend(ab, &R.row[filerow].render[R.coloff], len);
+            char *c = &R.row[filerow].render[R.coloff];
+            unsigned char *hl = &R.row[filerow].hl[R.coloff];
+            int current_color = -1;
+            int j;
+            for (j = 0; j < len; j++) {
+                if (hl[j] == HL_NORMAL) {
+                    if (current_color != -1) {
+                        abAppend(ab, "\x1b[39m", 5);
+                        current_color = -1;
+                    }
+                    abAppend(ab, &c[j], 1);
+                } else {
+                    int color = rexSyntaxToColor(hl[j]);
+                    if (color != current_color) {
+                        current_color = color;
+                        char buf[16];
+                        int clen = snprintf(buf, sizeof(buf), "\x1b[%dm", color);
+                        abAppend(ab, buf, clen);
+                    }
+                    abAppend(ab, &c[j], 1);
+                }
+            }
+            abAppend(ab, "\x1b[39m", 5);
         }
 
         abAppend(ab, "\x1b[K", 3);
