@@ -39,6 +39,8 @@ enum rexKey {
 enum rexHighlight {
     HL_NORMAL = 0,
     HL_STRING,
+    HL_KEYWORD1, 
+    HL_KEYWORD2,
     HL_COMMENT,
     HL_NUMBER,
     HL_MATCH
@@ -50,6 +52,7 @@ enum rexHighlight {
 struct rexSyntax {
     char *filetype;
     char **filematch;
+    char **keywords;
     char *singleline_comment_start;
     int flags;
 };
@@ -87,11 +90,18 @@ struct abuf {
 struct rexConfig R;
 
 char *C_HL_extensions[] = {".c", ".h", ".cpp", NULL};
+char *C_HL_keywords[] = {
+    "switch", "if", "while", "for", "break", "continue", "return", "else",
+    "struct", "union", "typedef", "static", "enum", "class", "case",
+    "int|", "long|", "double|", "float|", "char|", "unsigned|", "signed|",
+    "void|", NULL
+};
 
 struct rexSyntax HLDB[] = {
     {
         "c",
         C_HL_extensions,
+        C_HL_keywords,
         "//",
         HL_HIGHLIGHT_NUMBERS | HL_HIGHLIGHT_STRINGS
     },
@@ -249,6 +259,8 @@ void rexUpdateSyntax(erow *row) {
 
     if (R.syntax == NULL) return;
 
+    char **keywords = R.syntax->keywords;
+
     char *scs = R.syntax->singleline_comment_start;
     int scs_len = scs ? strlen(scs) : 0;
 
@@ -298,6 +310,26 @@ void rexUpdateSyntax(erow *row) {
             }
         }
 
+        if (prev_sep) {
+            int j;
+            for (j = 0; keywords[j]; j++) {
+                int klen = strlen(keywords[j]);
+                int kw2 = keywords[j][klen - 1] == '|';
+                if (kw2) klen--;
+
+                if (!strncmp(&row->render[i], keywords[j], klen) && 
+                        is_separator(row->render[i + klen])) {
+                    memset(&row->hl[i], kw2 ? HL_KEYWORD2 : HL_KEYWORD1, klen);
+                    i += klen;
+                    break;
+                } 
+            }
+            if (keywords[j] != NULL) {
+                prev_sep = 0;
+                continue;
+            }  
+        }
+
         prev_sep = is_separator(c);
         i++;
     }
@@ -306,6 +338,8 @@ void rexUpdateSyntax(erow *row) {
 int rexSyntaxToColor(int hl) {
     switch (hl) {
         case HL_STRING: return 35;
+        case HL_KEYWORD1: return 33;
+        case HL_KEYWORD2: return 32;
         case HL_COMMENT: return 36;
         case HL_NUMBER: return 31;
         case HL_MATCH: return 34;
