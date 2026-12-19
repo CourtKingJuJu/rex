@@ -39,6 +39,7 @@ enum rexKey {
 enum rexHighlight {
     HL_NORMAL = 0,
     HL_STRING,
+    HL_ML_COMMENT,
     HL_KEYWORD1, 
     HL_KEYWORD2,
     HL_COMMENT,
@@ -54,14 +55,18 @@ struct rexSyntax {
     char **filematch;
     char **keywords;
     char *singleline_comment_start;
+    char *multiline_comment_start;
+    char *multiline_comment_end;
     int flags;
 };
 typedef struct erow {
+    int idx;
     int size;
     int rsize;
     char *chars;
     char *render;
     unsigned char *hl;
+    int hl_open_comment;
 } erow;
 struct rexConfig {
     int cx, cy;
@@ -102,7 +107,7 @@ struct rexSyntax HLDB[] = {
         "c",
         C_HL_extensions,
         C_HL_keywords,
-        "//",
+        "//", "/*", "*/",
         HL_HIGHLIGHT_NUMBERS | HL_HIGHLIGHT_STRINGS
     },
 };
@@ -262,22 +267,50 @@ void rexUpdateSyntax(erow *row) {
     char **keywords = R.syntax->keywords;
 
     char *scs = R.syntax->singleline_comment_start;
+    char *mcs = R.syntax->multiline_comment_start;
+    char *mce = R.syntax->multiline_comment_end;
+
     int scs_len = scs ? strlen(scs) : 0;
+    int mcs_len = mcs ? strlen(mcs) : 0;
+    int mce_len = mce ? strlen(mce) : 0;
 
     int prev_sep = 1;
     int in_string = 0;
+    int in_comment = (row->idx > 0 && R.row[row->idx - 1].hl_open_comment);
 
     int i = 0;
     while (i < row->rsize) {
         char c = row->render[i];
         unsigned char prev_hl = (i > 0) ? row->hl[i - 1] : HL_NORMAL;
 
-        if (scs_len && !in_string) {
+        if (scs_len && !in_string && !in_comment) {
             if (!strncmp(&row->render[i], scs, scs_len)) {
                 memset(&row->hl[i], HL_COMMENT, row->rsize - i);
                 break;
             }
         }
+
+        if (mcs_len && mce_len && !in_string) {
+            if (in_comment) {
+                row->hl[i] = HL_ML_COMMENT;
+                if(!strncmp(&row->render[i], mce, mce_len)) {
+                    memset(&row->hl[i], HL_COMMENT, mce_len);
+                    i += mce_len;
+                    in_comment = 0;
+                    prev_sep = 1;
+                    continue;
+                } else {
+                    i++;
+                    continue;
+                }
+            } else if (!strncmp(&row->render[i], mcs, mcs_len)) {
+                memset(&row->hl[i], HL_ML_COMMENT, mcs_len);
+                i += mcs_len;
+                in_comment = 1;
+                continue;
+            }
+        }
+
         if (R.syntax->flags & HL_HIGHLIGHT_STRINGS) {
             if (in_string) {
               row->hl[i] = HL_STRING;
@@ -333,6 +366,11 @@ void rexUpdateSyntax(erow *row) {
         prev_sep = is_separator(c);
         i++;
     }
+
+    int changed = (row->hl_open_comment != in_comment);
+    row->hl_open_comment = in_comment;
+    if (changed && row->idx + 1 < R.numrows)
+        rexUpdateSyntax(&R.row[row->idx + 1]);
 }
 
 int rexSyntaxToColor(int hl) {
@@ -340,7 +378,8 @@ int rexSyntaxToColor(int hl) {
         case HL_STRING: return 35;
         case HL_KEYWORD1: return 33;
         case HL_KEYWORD2: return 32;
-        case HL_COMMENT: return 36;
+        case HL_COMMENT:
+        case HL_ML_COMMENT: return 36;
         case HL_NUMBER: return 31;
         case HL_MATCH: return 34;
         default: return 37;
@@ -427,6 +466,9 @@ void rexInsertRow(int at, char *s, size_t len) {
 
     R.row = realloc(R.row, sizeof(erow) * (R.numrows + 1));
     memmove(&R.row[at + 1], &R.row[at], sizeof(erow) * (R.numrows - at));
+    for  (int j = at + 1; j <= R.numrows; j++) R.row[j].idx++;
+
+    R.row[at].idx = at;
 
     R.row[at].size = len;
     R.row[at].chars = malloc(len + 1);
@@ -436,6 +478,7 @@ void rexInsertRow(int at, char *s, size_t len) {
     R.row[at].rsize = 0;
     R.row[at].render = NULL;
     R.row[at].hl = NULL;
+    R.row[at].hl_open_comment = 0;
     editorUpdateRow(&R.row[at]);
 
     R.numrows++;
@@ -467,6 +510,7 @@ void rexDelRow(int at) {
     if (at < 0 || at >= R.numrows) return;
     rexFreeRow(&R.row[at]);
     memmove(&R.row[at], &R.row[at + 1], sizeof(erow) * (R.numrows - at - 1));
+    for (int j = at; j < R.numrows - 1; j++) R.row[j].idx--;
     R.numrows--;
     R.dirty++;
 }
