@@ -39,6 +39,7 @@ enum rexKey {
 enum rexHighlight {
     HL_NORMAL = 0,
     HL_STRING,
+    HL_COMMENT,
     HL_NUMBER,
     HL_MATCH
 };
@@ -49,6 +50,7 @@ enum rexHighlight {
 struct rexSyntax {
     char *filetype;
     char **filematch;
+    char *singleline_comment_start;
     int flags;
 };
 typedef struct erow {
@@ -90,6 +92,7 @@ struct rexSyntax HLDB[] = {
     {
         "c",
         C_HL_extensions,
+        "//",
         HL_HIGHLIGHT_NUMBERS | HL_HIGHLIGHT_STRINGS
     },
 };
@@ -246,6 +249,9 @@ void rexUpdateSyntax(erow *row) {
 
     if (R.syntax == NULL) return;
 
+    char *scs = R.syntax->singleline_comment_start;
+    int scs_len = scs ? strlen(scs) : 0;
+
     int prev_sep = 1;
     int in_string = 0;
 
@@ -254,6 +260,12 @@ void rexUpdateSyntax(erow *row) {
         char c = row->render[i];
         unsigned char prev_hl = (i > 0) ? row->hl[i - 1] : HL_NORMAL;
 
+        if (scs_len && !in_string) {
+            if (!strncmp(&row->render[i], scs, scs_len)) {
+                memset(&row->hl[i], HL_COMMENT, row->rsize - i);
+                break;
+            }
+        }
         if (R.syntax->flags & HL_HIGHLIGHT_STRINGS) {
             if (in_string) {
               row->hl[i] = HL_STRING;
@@ -294,6 +306,7 @@ void rexUpdateSyntax(erow *row) {
 int rexSyntaxToColor(int hl) {
     switch (hl) {
         case HL_STRING: return 35;
+        case HL_COMMENT: return 36;
         case HL_NUMBER: return 31;
         case HL_MATCH: return 34;
         default: return 37;
