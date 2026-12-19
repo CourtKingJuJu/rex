@@ -38,11 +38,13 @@ enum rexKey {
 
 enum rexHighlight {
     HL_NORMAL = 0,
+    HL_STRING,
     HL_NUMBER,
     HL_MATCH
 };
 
 #define HL_HIGHLIGHT_NUMBERS (1<<0)
+#define HL_HIGHLIGHT_STRINGS (1<<1)
 
 struct rexSyntax {
     char *filetype;
@@ -88,7 +90,7 @@ struct rexSyntax HLDB[] = {
     {
         "c",
         C_HL_extensions,
-        HL_HIGHLIGHT_NUMBERS
+        HL_HIGHLIGHT_NUMBERS | HL_HIGHLIGHT_STRINGS
     },
 };
 
@@ -245,11 +247,35 @@ void rexUpdateSyntax(erow *row) {
     if (R.syntax == NULL) return;
 
     int prev_sep = 1;
+    int in_string = 0;
 
     int i = 0;
     while (i < row->rsize) {
         char c = row->render[i];
         unsigned char prev_hl = (i > 0) ? row->hl[i - 1] : HL_NORMAL;
+
+        if (R.syntax->flags & HL_HIGHLIGHT_STRINGS) {
+            if (in_string) {
+              row->hl[i] = HL_STRING;
+              if (c == '\\' && i + 1 < row->rsize) {
+                row->hl[i + 1] = HL_STRING;
+                i += 2;
+                continue;
+              }
+              if (c == in_string) in_string = 0;
+              i++;
+              prev_sep = 1;
+              continue;
+            } else {
+              if (c == '"' || c == '\'') {
+                in_string = c;
+                row->hl[i] = HL_STRING;
+                i++;
+                continue;
+              }
+            }
+        }
+
         if (R.syntax->flags & HL_HIGHLIGHT_NUMBERS) {
             if ((isdigit(c) && (prev_sep || prev_hl == HL_NUMBER)) ||
                 (c == '.' && prev_hl == HL_NUMBER)) {
@@ -267,6 +293,7 @@ void rexUpdateSyntax(erow *row) {
 
 int rexSyntaxToColor(int hl) {
     switch (hl) {
+        case HL_STRING: return 35;
         case HL_NUMBER: return 31;
         case HL_MATCH: return 34;
         default: return 37;
@@ -292,7 +319,7 @@ void rexSelectSyntaxHighlight() {
                 for (filerow = 0; filerow < R.numrows; filerow++) {
                     rexUpdateSyntax(&R.row[filerow]);
                 }
-                
+
                 return;
             }
             i++;
